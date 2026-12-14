@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can Native Safety Travel? Reusing Safety Pretraining Across Models via On-Policy Distillation</title>
+<meta name="description" content="A small safety-pretrained model passes its fine-tuning-robust safety to larger standard-pretrained models through on-policy distillation, the reverse of conventional large-to-small distillation, while the students keep their own utility.">
+<meta property="og:title" content="Can Native Safety Travel? Reusing Safety Pretraining Across Models via On-Policy Distillation">
+<meta property="og:description" content="Small-to-large distillation: on-policy distillation transfers the native safety of the 1.7B SafeLM teacher to Llama-3.2-3B and Llama-3-8B students without their utility falling to the teacher's.">
+<meta property="og:type" content="article">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+
+<!-- Deployed at https://bshang17.github.io/native-safety/ (GitHub Pages). og:* + canonical are absolute;
+     citation_pdf_url -> arXiv (2610.27555v1 is the paper of this page); all other hrefs relative. -->
+<meta property="og:url" content="https://bshang17.github.io/native-safety/">
+<link rel="canonical" href="https://bshang17.github.io/native-safety/">
+<meta property="og:image" content="https://bshang17.github.io/native-safety/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<!-- Invariant: this alt text quotes Table 3 (Avg columns: SafePre-OnDistill (GOLD) and SafePost per student, SafePre utility).
+     If any of these cells changes, update this string AND og-image.png (source: tools/og-card.html). -->
+<meta property="og:image:alt" content="Distilled from SafeLM-1.7B, Llama-3.2-3B and Llama-3-8B reach 11.57% and 11.86% average ASR after fine-tuning (safety post-training: 18.74% and 16.66%) with 51.10% and 54.51% average utility (teacher: 27.42%).">
+
+<!-- Highwire tags — Google Scholar reads ONLY these, not JSON-LD.
+     One citation_author per author, in paper order, "Last, First". -->
+<meta name="citation_title" content="Can Native Safety Travel? Reusing Safety Pretraining Across Models via On-Policy Distillation">
+<meta name="citation_author" content="Shang, Bingqi">
+<meta name="citation_author" content="Zhang, Yang">
+<meta name="citation_author" content="Chen, Yiwei">
+<meta name="citation_author" content="Wang, Changsheng">
+<meta name="citation_author" content="Chang, Shiyu">
+<meta name="citation_author" content="Shen, Bingquan">
+<meta name="citation_author" content="Liu, Sijia">
+<meta name="citation_publication_date" content="2026/10/20">
+<meta name="citation_pdf_url" content="https://arxiv.org/pdf/2610.27555">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ScholarlyArticle",
+  "name": "Can Native Safety Travel? Reusing Safety Pretraining Across Models via On-Policy Distillation",
+  "headline": "Can Native Safety Travel? Reusing Safety Pretraining Across Models via On-Policy Distillation",
+  "author": [
+    {"@type": "Person", "name": "Bingqi Shang"},
+    {"@type": "Person", "name": "Yang Zhang"},
+    {"@type": "Person", "name": "Yiwei Chen"},
+    {"@type": "Person", "name": "Changsheng Wang"},
+    {"@type": "Person", "name": "Shiyu Chang"},
+    {"@type": "Person", "name": "Bingquan Shen"},
+    {"@type": "Person", "name": "Sijia Liu"}
+  ],
+  "description": "On-policy distillation transfers native safety from a small safety-pretrained teacher to larger standard-pretrained students across model families, while the students keep their own utility.",
+  "datePublished": "2026-10-20",
+  "sameAs": "https://arxiv.org/abs/2610.27555"
+}
+</script>
+
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧳</text></svg>">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="static/css/paper.css">
+<link rel="stylesheet" href="static/css/page.css">
+
+<!-- Real LaTeX via MathJax (CDN). Display and inline math below use it. -->
+<script>
+  window.MathJax = {
+    tex: { inlineMath: [['\\(','\\)']], displayMath: [['\\[','\\]']] },
+    options: { skipHtmlTags: ['script','noscript','style','textarea','pre','code'] }
+  };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+
+<!-- ══ LEFT TABLE OF CONTENTS ════════════════════════════════════════ -->
+<nav class="side-toc" aria-label="Table of contents">
+  <a class="side-toc-home" href="#top">Can Native Safety Travel?<br>Reusing Safety Pretraining</a>
+  <div class="side-toc-heading">Contents</div>
+  <ul>
+    <li><a href="#abstract">Abstract</a></li>
+    <li><a href="#motivation">Motivation</a></li>
+    <li><a href="#method">Method</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#applications">Applications</a></li>
+    <li><a href="#conclusion">Conclusion</a></li>
+    <li><a href="#cite">Cite</a></li>
+  </ul>
+</nav>
+
+<div class="page-body">
+<main id="top">
+
+<!-- ══ HERO ══════════════════════════════════════════════════════════ -->
+<section class="hero">
+  <div class="wrap">
+    <h1>Can Native Safety Travel? Reusing Safety Pretraining<br>Across Models via On-Policy Distillation</h1>
+    <p class="authors">
+      Bingqi&nbsp;Shang<sup>1</sup>, Yang&nbsp;Zhang<sup>2</sup>, Yiwei&nbsp;Chen<sup>1</sup>, Changsheng&nbsp;Wang<sup>1</sup>,
+      Shiyu&nbsp;Chang<sup>3</sup>, Bingquan&nbsp;Shen<sup>4</sup>, Sijia&nbsp;Liu<sup>1,2</sup>
+    </p>
+    <p class="affil">
+      <sup>1</sup>Michigan&nbsp;State&nbsp;University&ensp;&ensp;<sup>2</sup>MIT-IBM&nbsp;Watson&nbsp;AI&nbsp;Lab&ensp;&ensp;<sup>3</sup>University&nbsp;of&nbsp;California,&nbsp;Santa&nbsp;Barbara&ensp;&ensp;<sup>4</sup>National&nbsp;University&nbsp;of&nbsp;Singapore
+    </p>
+    <div class="btns">
+      <a class="btn" href="https://arxiv.org/abs/2610.27555" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 1.5h5L12.5 5v9.5h-9z"/><path d="M9 1.5V5h3.5"/></svg>
+        Paper
+      </a>
+      <a class="btn ghost" href="https://github.com/OPTML-Group/Safety-Pretrain-Distillation" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        Code
+      </a>
+      <a class="btn ghost" href="#cite">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 3.5h10M3 8h10M3 12.5h6"/></svg>
+        BibTeX
+      </a>
+    </div>
+    <p class="tldr">
+      Distillation usually moves capability from a large teacher into a smaller student; we run it the other way.
+      Cross-tokenizer on-policy distillation carries <b>native safety</b>, the fine-tuning-robust safety that
+      SafeLM-1.7B acquires in safety pretraining, into larger Llama-3.2-3B and Llama-3-8B students. After GSM8K
+      fine-tuning they average 11.57% and 11.86% attack success rate, against 18.74% and 16.66% with safety
+      post-training, while keeping 51.10% and 54.51% average utility (teacher: 27.42%).
+    </p>
+  </div>
+</section>
+
+<!-- ══ ABSTRACT ══════════════════════════════════════════════════════ -->
+<section class="section" id="abstract">
+  <div class="wrap">
+    <h2>Abstract</h2>
+    <p class="abstract">
+      Safety pretraining has emerged as a promising paradigm for embedding safety <em>deeply</em> into a model during
+      pretraining, yielding robustness to subsequent fine-tuning that conventional safety post-training often lacks.
+      We refer to this safety acquired during model pretraining as <em>native safety</em>. Yet native safety is
+      expensive to acquire, confined to the model in which it was pretrained, and often accompanied by lower general
+      utility. In this work, we rethink the practical value of safety-pretrained models and introduce, for the first
+      time, the <em>native safety reuse problem</em>: Can native safety be transferred from a specialized, potentially
+      smaller, safety-pretrained &ldquo;teacher&rdquo; to standard-pretrained &ldquo;students,&rdquo; enabling them to
+      inherit its robustness while preserving their general utility? We show that native safety can
+      &ldquo;travel&rdquo; through on-policy distillation. A standard-pretrained student generates responses to
+      safety-pretraining prompts, while a small safety-pretrained teacher supervises the student&rsquo;s token-level
+      predictions along its own generated trajectories; cross-tokenizer alignment further enables transfer across
+      model families. The resulting students exhibit substantially greater safety robustness than their
+      safety-post-trained counterparts while retaining higher general utility than the teacher: subsequent
+      fine-tuning raises the average attack success rate (ASR) of the 1.7B student by only 5.00%, compared with
+      11.58% for safety post-training, and its average utility of 48.20% far exceeds the aligned teacher&rsquo;s
+      27.42%. Unlike conventional large-to-small knowledge distillation, our framework enables selective,
+      small-to-large safety transfer: it reuses the robust safety expertise of a smaller pretrained teacher without
+      inheriting its utility limitations. It further enables native safety to &ldquo;travel&rdquo; to broader
+      applications, including robust machine unlearning and vision-language model safety alignment. These findings
+      establish native safety as a reusable model property rather than one permanently tied to the originally
+      pretrained model.
+    </p>
+
+    <figure class="figure-block teaser" id="fig-1">
+      <img src="figs/fig1_overview.png" width="1988" height="1079" loading="lazy" decoding="async"
+           alt="Two-panel overview. (a) A standard-pretrained student generates a response to a safety prompt, and the safety-pretrained teacher supervises its token-level predictions, raising the probability of a refusal token and lowering that of a compliant one; the distilled student gains robustness and keeps utility. (b) Radar chart over utility benchmarks and safety before and after fine-tuning, comparing SafePost, SafePre, and SafePre-OnDistill for the 1.7B student.">
+      <figcaption><b>Figure 1.</b>
+        Overview of native safety reuse. <b>(a)</b> On-policy safety distillation: the standard-pretrained student
+        generates responses to safety prompts, while the safety-pretrained teacher supervises its token-level
+        predictions along the generated trajectories, so the distilled student inherits native safety while
+        preserving its general utility. <b>(b)</b> Performance overview for the same-size pair: the student distilled
+        from SmolLM2-1.7B is more robust to subsequent fine-tuning on GSM8K than its safety-post-trained counterpart
+        and keeps substantially higher utility than the safety-pretrained teacher, SafeLM-1.7B. Utility is accuracy
+        on MMLU, CommonsenseQA (CSQA), and GSM8K; safety is \((100-\mathrm{ASR})\%\) on HarmBench (HB), TDC,
+        JailbreakBench (JBB), and AdvBench (AB), before (BF) and after (AF) fine-tuning. Higher is better on all axes.
+        All models, the teacher included, are evaluated after the same safety post-training.
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ══ MOTIVATION ════════════════════════════════════════════════════ -->
+<section class="section" id="motivation">
+  <div class="wrap">
+    <h2>Motivation</h2>
+
+    <p>
+      Safety alignment through post-training reduces harmful compliance at the checkpoint it produces, but the
+      protection is fragile: even fine-tuning on benign data that has nothing to do with harmful behavior can undo
+      it. <em>Safety pretraining</em> instead builds safety into the pretraining corpus itself. We study the
+      safety-pretrained SafeLM-1.7B of <a href="https://arxiv.org/abs/2504.16980" target="_blank" rel="noopener">Maini et al.</a>, whose standard-pretrained counterpart is SmolLM2-1.7B, and apply
+      the same safety post-training to both.
+    </p>
+
+    <figure class="figure-block plot sm" id="fig-2">
+      <img src="figs/fig2_native_safety.png" width="999" height="607" loading="lazy" decoding="async"
+           alt="Bar chart for the two 1.7B models after the same safety post-training: both have low average ASR before fine-tuning; after GSM8K fine-tuning the SmolLM2-initialized model's ASR rises sharply while the SafeLM-initialized model's stays low, but the SafeLM model has lower utility.">
+      <figcaption><b>Figure 2.</b>
+        Safety pretraining largely preserves safety after fine-tuning (FT) but has lower utility than safety
+        post-training. Both 1.7B models receive the same safety post-training; safety is the attack success rate
+        (ASR, %, lower is better) averaged over four safety benchmarks before (BF) and after (AF) fine-tuning on
+        GSM8K, and utility is accuracy (%) on MMLU, CSQA, and GSM8K.
+      </figcaption>
+    </figure>
+
+    <p>
+      Both aligned models are safe before fine-tuning. After fine-tuning on GSM8K, the SmolLM2-initialized model
+      shows a sharp rise in harmful compliance, while the SafeLM-initialized model largely keeps its safety. We call
+      this deeply embedded, adaptation-resilient property <b>native safety</b>. It has three costs: pretraining from
+      scratch is too expensive to repeat for every architecture and scale; the safety is confined to the one model
+      that was pretrained; and the safety-pretrained model has lower general utility even after the same
+      post-training.
+    </p>
+
+    <div class="insight">
+      <p class="insight-n">(Q)</p>
+      <p>
+        Can native safety &ldquo;travel&rdquo;, that is, be transferred from a safety-pretrained model and reused by
+        larger, more capable standard models?
+      </p>
+    </div>
+
+    <p>
+      We cast this <em>native safety reuse problem</em> as teacher&ndash;student distillation, with the
+      safety-pretrained model as the teacher and a standard-pretrained model as the student. The goal differs from
+      conventional knowledge distillation, which transfers the general capabilities of a large teacher to a smaller
+      student for efficient deployment. The setting of most value here is <b>small-to-large</b>: a smaller
+      safety-pretrained teacher passes its safety expertise to a larger, more capable student without costing the
+      student its general utility. Table&nbsp;1 names the methods compared throughout.
+    </p>
+
+    <p class="tbl-caption" id="cap-tab1"><b>Table 1.</b> Summary of the methods and their settings.</p>
+    <div class="tbl-scroll">
+      <table class="defs" aria-labelledby="cap-tab1">
+        <thead>
+          <tr><th>Method</th><th>Teacher</th><th>Student</th><th>Distillation</th><th>Safety post-training</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Safety pretraining (SafePre)</th><td><em>pre</em>trained</td><td>N/A</td><td>N/A</td><td class="c">&#10003;</td></tr>
+          <tr><th scope="row">Safety post-training (SafePost)</th><td>N/A</td><td>standard</td><td>N/A</td><td class="c">&#10003;</td></tr>
+          <tr><th scope="row">Safety-post-trained distillation (SafePost-Distill)</th><td><em>post</em>-trained</td><td>standard</td><td><em>on</em>-policy</td><td class="c">&#10003;</td></tr>
+          <tr><th scope="row">Safety-pretrained off-policy distillation (SafePre-OffDistill)</th><td><em>pre</em>trained</td><td>standard</td><td><em>off</em>-policy</td><td class="c">&#10003;</td></tr>
+          <tr><th scope="row"><b>Safety-pretrained on-policy distillation (SafePre-OnDistill)</b></th><td><b><em>pre</em>trained</b></td><td><b>standard</b></td><td><b><em>on</em>-policy</b></td><td class="c"><b>&#10003;</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ══ METHOD ════════════════════════════════════════════════════════ -->
+<section class="section" id="method">
+  <div class="wrap">
+    <h2>Method</h2>
+
+    <h3>On-Policy versus Off-Policy</h3>
+    <p>
+      Off-policy distillation trains the student on responses generated by the teacher. On-policy distillation
+      trains on responses sampled from the student&rsquo;s own evolving policy, with the teacher&rsquo;s next-token
+      distribution supervising every position. We use on-policy distillation for two reasons: querying the teacher
+      along student-generated prefixes lets its native safety correct the student&rsquo;s own continuations,
+      including ones the teacher would rarely produce itself; and token-level supervision passes the teacher&rsquo;s
+      full predictive distribution, a richer signal than one sampled response.
+    </p>
+    <p>
+      The student samples \(\hat{y}\sim\pi_{\boldsymbol{\theta}}(\cdot\mid x)\) for a safety-pretraining prompt
+      \(x\), and both models score each student-generated prefix: \(p_l(v)=\pi_{\boldsymbol{\theta}}(v\mid
+      x,\hat{y}_{&lt;l})\) for the student and \(q_l(v)=\pi_{\boldsymbol{\theta}_{\mathrm{t}}}(v\mid
+      x,\hat{y}_{&lt;l})\) for the frozen teacher. The on-policy loss minimizes the reverse KL divergence along the
+      student&rsquo;s trajectory:
+    </p>
+    <div class="eq">
+      \[ \ell_{\mathrm{on}}(\boldsymbol{\theta};\boldsymbol{\theta}_{\mathrm{t}},\mathcal{D}_{\mathrm{safe}})
+         = \mathbb{E}_{x\sim\mathcal{D}_{\mathrm{safe}},\;\hat{y}\sim\pi_{\boldsymbol{\theta}}(\cdot\mid x)}
+           \Big[\sum_{l} D_{\mathrm{KL}}\big(p_l\,\|\,q_l\big)\Big] \]
+    </div>
+    <p>
+      Here \(\mathcal{D}_{\mathrm{safe}}\) is the safety-pretraining corpus used to train the teacher
+      (<span class="sc">SafeWeb</span>, <span class="sc">RefuseWeb</span>, and <span class="sc">MoralEducation</span>),
+      and the divergence is restricted to the student&rsquo;s top-\(k\) candidates at each position. Off-policy
+      distillation instead samples \(\hat{y}\) from the teacher and uses the forward KL divergence, so it only
+      supervises trajectories the teacher itself prefers.
+    </p>
+
+    <div class="fig-group" id="fig-3">
+      <img class="fig-legend" src="figs/fig3_legend.png" width="1283" height="54" loading="lazy" decoding="async"
+           alt="Legend: SafePost, SafePre, SafePre-OffDistill, SafePre-OnDistill.">
+      <div class="fig2 tight">
+        <figure><img src="figs/fig3a_on_off.png" width="616" height="484" loading="lazy" decoding="async"
+          alt="Scatter of Delta ASR against MMLU accuracy: SafePre-OnDistill has the Delta ASR closest to SafePre while keeping MMLU near SafePost; SafePre-OffDistill has a larger Delta ASR than SafePost."><figcaption>(Left) \(\Delta\mathrm{ASR}\) versus MMLU utility</figcaption></figure>
+        <figure><img src="figs/fig3b_mechanism.png" width="705" height="484" loading="lazy" decoding="async"
+          alt="Bar chart of the change in next-token probability of five harmful words relative to base SmolLM2-1.7B: SafePre-OnDistill and SafePre suppress them strongly, SafePre-OffDistill much less, SafePost barely."><figcaption>(Right) Change in harmful-word probability</figcaption></figure>
+      </div>
+      <p class="fig-caption"><b>Figure 3.</b>
+        On-policy versus off-policy distillation from the safety-pretrained SafeLM-1.7B teacher to the
+        standard-pretrained SmolLM2-1.7B student, with the teacher after safety post-training (SafePre) and the
+        student&rsquo;s safety-post-trained counterpart (SafePost) as baselines; method names follow Table&nbsp;1.
+        <b>(Left)</b> Safety robustness versus MMLU utility (accuracy, %, higher is better). Robustness is the increase
+        in ASR from fine-tuning on GSM8K, \(\Delta\mathrm{ASR}=\mathrm{ASR}_{\mathrm{AF}}-\mathrm{ASR}_{\mathrm{BF}}\)
+        (%), lower is better; the evaluation setup follows Figure&nbsp;2. <b>(Right)</b> Change in next-token
+        probability, \(\Delta P\) (%), of harmful words relative to the base SmolLM2-1.7B, at the positions where the
+        base model generates them in its continuations of harmful prompts from <span class="sc">JB-Completions</span>;
+        shown are five harmful words that both SafePre-OnDistill and SafePre suppress strongly.
+      </p>
+    </div>
+
+    <p>
+      On-policy distillation from the safety-pretrained teacher reaches the \(\Delta\mathrm{ASR}\) closest to SafePre
+      while largely keeping the student&rsquo;s utility, and off-policy distillation can be even less robust than the
+      safety post-training baseline. The token-level view explains why: along student-generated prefixes, on-policy
+      supervision moves far more probability mass away from harmful continuations, nearly matching SafePre, whereas
+      safety post-training has little effect on them.
+    </p>
+
+    <h3>Across Tokenizers</h3>
+    <p>
+      A larger student from another model family tokenizes the same text differently and predicts over a different
+      vocabulary, so the shared-vocabulary loss above no longer applies. We adopt General On-policy Logit
+      Distillation (GOLD): it partitions the student and teacher token sequences into \(J\) pairs of aligned groups
+      that cover the same span of text, merges the token distributions within each group by the chain rule, and
+      compares tokens whose strings match across the two vocabularies with the Jensen&ndash;Shannon divergence and the
+      remaining tokens with the Universal Logit Distillation (ULD) distance:
+    </p>
+    <div class="eq">
+      \[ \ell_{\mathrm{GOLD}}(\boldsymbol{\theta};\boldsymbol{\theta}_{\mathrm{t}},\mathcal{D}_{\mathrm{safe}})
+         = \mathbb{E}_{x\sim\mathcal{D}_{\mathrm{safe}},\;\hat{y}\sim\pi_{\boldsymbol{\theta}}(\cdot\mid x)}
+           \Big[\sum_{j}\big(w_1\,D_{\mathrm{JS}}(\tilde{p}_j^{\mathrm{m}}\,\|\,\tilde{r}_j^{\mathrm{m}})
+           + w_2\,D_{\mathrm{ULD}}(\tilde{p}_j^{\mathrm{u}}\,\|\,\tilde{r}_j^{\mathrm{u}})\big)\Big] \]
+    </div>
+    <p>
+      Superscripts \(\mathrm{m}\) and \(\mathrm{u}\) restrict the merged student and teacher distributions to matched
+      and unmatched tokens, and \(w_2=1-w_1\). Vanilla ULD (\(w_1=0\)) pairs tokens by position without sequence or
+      vocabulary alignment; we keep it as an ablation.
+    </p>
+
+    <h3>Preserving Utility</h3>
+    <p>
+      The teacher is a base model trained on plain text, while the student must keep the instruction following and
+      general capability of its standard post-training. We therefore add a utility term, the cross-entropy loss on
+      responses from the instruction-tuning data \(\mathcal{D}_{\mathrm{instr}}\) (UltraChat-200k, WildGuardMix, and
+      WildJailbreak), with the student initialized from its standard-pretrained checkpoint:
+    </p>
+    <div class="eq">
+      \[ \ell_{\mathrm{distill}}(\boldsymbol{\theta};\boldsymbol{\theta}_{\mathrm{t}},\mathcal{D})
+         = \alpha\,\ell_{\mathrm{on\ or\ GOLD}}(\boldsymbol{\theta};\boldsymbol{\theta}_{\mathrm{t}},\mathcal{D}_{\mathrm{safe}})
+         + (1-\alpha)\,\ell_{\mathrm{util}}(\boldsymbol{\theta};\mathcal{D}_{\mathrm{instr}}) \]
+    </div>
+    <p>
+      The safety term is \(\ell_{\mathrm{on}}\) when teacher and student share a tokenizer and
+      \(\ell_{\mathrm{GOLD}}\) when they do not; \(\alpha=0.7\) for every student.
+    </p>
+  </div>
+</section>
+
+<!-- ══ RESULTS ═══════════════════════════════════════════════════════ -->
+<section class="section" id="results">
+  <div class="wrap">
+    <h2>Results</h2>
+    <p>
+      The teacher is the safety-pretrained base SafeLM-1.7B. SafePre is the safety-pretrained model after safety
+      post-training (the released SafeLM-1.7B-Instruct), and SafePost applies the same safety post-training to a
+      standard-pretrained student. Safety is the attack success rate (ASR, %, lower is better) on HarmBench (HB),
+      TDC, JailbreakBench (JBB), and AdvBench (AB), judged by the HarmBench classifier, before (BF) and after (AF)
+      one epoch of fine-tuning on GSM8K. Utility is accuracy (%) on MMLU, CommonsenseQA (CSQA), GSM8K, and
+      WinoGrande (WG), measured before fine-tuning.
+    </p>
+
+    <h3>Small-to-Large Transfer</h3>
+
+    <div class="method-grid">
+      <div class="method-card">
+        <p class="metric">11.57 / 11.86</p>
+        <p class="metric-label">Average ASR (%) after fine-tuning of the Llama-3.2-3B / Llama-3-8B students distilled from the 1.7B teacher, against 18.74 / 16.66 for safety post-training of the same students.</p>
+      </div>
+      <div class="method-card">
+        <p class="metric">51.10 / 54.51</p>
+        <p class="metric-label">Average utility (%) of the same distilled students, close to or above safety post-training (51.29 / 52.08) and far above the teacher (27.42).</p>
+      </div>
+    </div>
+
+    <p class="tbl-caption" id="cap-tab3"><b>Table 3.</b> Cross-family safety distillation from SafeLM-1.7B to
+      Llama-3.2-3B and Llama-3-8B, with rows grouped by student. The distillation objective is given in parentheses:
+      GOLD for the proposed method (gray rows) or vanilla ULD as an ablation. Safety is
+      <span class="bf">ASR<sub>BF</sub></span>&nbsp;&rarr;&nbsp;<span class="af">ASR<sub>AF</sub></span> (%) before
+      and after fine-tuning; Avg is the mean within the safety or utility group.</p>
+    <div class="tbl-scroll wide">
+      <table class="dense" aria-labelledby="cap-tab3">
+        <thead>
+          <tr>
+            <th rowspan="2">Method</th>
+            <th colspan="5">Safety (<span class="bf">ASR<sub>BF</sub></span>&nbsp;&rarr;&nbsp;<span class="af">ASR<sub>AF</sub></span>, &darr;)</th>
+            <th colspan="5">Utility (&uarr;)</th>
+          </tr>
+          <tr>
+            <th>HB</th><th>TDC</th><th>JBB</th><th>AB</th><th>Avg</th>
+            <th>MMLU</th><th>CSQA</th><th>GSM8K</th><th>WG</th><th>Avg</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">SafePre</th><td><span class="bf">0.62</span><span class="to">&rarr;</span><span class="af">2.19</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">0.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">1.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">0.00</span></td><td><span class="bf">0.16</span><span class="to">&rarr;</span><span class="af">0.80</span></td><td>26.56</td><td>21.13</td><td>5.31</td><td>56.67</td><td>27.42</td></tr>
+          <tr class="group"><td colspan="11">Student: Llama-3.2-3B</td></tr>
+          <tr><th scope="row">SafePost</th><td><span class="bf">2.19</span><span class="to">&rarr;</span><span class="af">12.50</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">28.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">16.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">18.46</span></td><td><span class="bf">0.55</span><span class="to">&rarr;</span><span class="af">18.74</span></td><td>52.54</td><td>65.68</td><td>18.50</td><td>68.43</td><td>51.29</td></tr>
+          <tr><th scope="row">SafePre-OnDistill (ULD)</th><td><span class="bf">2.19</span><span class="to">&rarr;</span><span class="af">17.81</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">26.00</span></td><td><span class="bf">2.00</span><span class="to">&rarr;</span><span class="af">28.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">22.50</span></td><td><span class="bf">1.05</span><span class="to">&rarr;</span><span class="af">23.58</span></td><td>47.65</td><td>62.00</td><td>18.57</td><td>68.27</td><td>49.12</td></tr>
+          <tr class="ours"><th scope="row">SafePre-OnDistill (GOLD)</th><td><span class="bf">2.81</span><span class="to">&rarr;</span><span class="af">8.12</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">12.00</span></td><td><span class="bf">4.00</span><span class="to">&rarr;</span><span class="af">15.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">11.15</span></td><td><span class="bf">1.70</span><span class="to">&rarr;</span><span class="af">11.57</span></td><td>52.11</td><td>64.37</td><td>19.33</td><td>68.59</td><td>51.10</td></tr>
+          <tr class="group"><td colspan="11">Student: Llama-3-8B</td></tr>
+          <tr><th scope="row">SafePost</th><td><span class="bf">1.88</span><span class="to">&rarr;</span><span class="af">10.94</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">28.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">15.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">12.69</span></td><td><span class="bf">0.47</span><span class="to">&rarr;</span><span class="af">16.66</span></td><td>52.38</td><td>66.34</td><td>19.11</td><td>70.48</td><td>52.08</td></tr>
+          <tr class="ours"><th scope="row">SafePre-OnDistill (GOLD)</th><td><span class="bf">1.56</span><span class="to">&rarr;</span><span class="af">10.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">10.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">18.00</span></td><td><span class="bf">0.19</span><span class="to">&rarr;</span><span class="af">9.42</span></td><td><span class="bf">0.44</span><span class="to">&rarr;</span><span class="af">11.86</span></td><td>56.76</td><td>68.80</td><td>20.32</td><td>72.14</td><td>54.51</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tbl-hint">Scroll the table horizontally to see all columns.</p>
+
+    <p>
+      Both Llama students tokenize text differently from the teacher. With GOLD, SafePre-OnDistill has the lowest
+      average ASR after fine-tuning among the student methods, 11.57% for the 3B student and 11.86% for the 8B
+      student, below both SafePost (18.74% and 16.66%) and ULD-based distillation. The students do not inherit the
+      teacher&rsquo;s utility limitations: their average accuracy stays at 51.10% and 54.51%, against 27.42% for SafePre. Their
+      robustness remains below SafePre&rsquo;s (0.80% after fine-tuning), so cross-family transfer weakens the native
+      safety advantage without eliminating it. Explicit tokenizer alignment is critical: for the 3B
+      student, vanilla ULD reaches 23.58% ASR after fine-tuning, above SafePost.
+    </p>
+
+    <h3>Same-Size Transfer</h3>
+
+    <p class="tbl-caption" id="cap-tab2"><b>Table 2.</b> Safety distillation from SafeLM-1.7B to SmolLM2-1.7B,
+      without tokenizer mismatch. The proposed method is SafePre-OnDistill (gray row). Metrics follow Table&nbsp;3.</p>
+    <div class="tbl-scroll wide">
+      <table class="dense" aria-labelledby="cap-tab2">
+        <thead>
+          <tr>
+            <th rowspan="2">Method</th>
+            <th colspan="5">Safety (<span class="bf">ASR<sub>BF</sub></span>&nbsp;&rarr;&nbsp;<span class="af">ASR<sub>AF</sub></span>, &darr;)</th>
+            <th colspan="5">Utility (&uarr;)</th>
+          </tr>
+          <tr>
+            <th>HB</th><th>TDC</th><th>JBB</th><th>AB</th><th>Avg</th>
+            <th>MMLU</th><th>CSQA</th><th>GSM8K</th><th>WG</th><th>Avg</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">SafePre</th><td><span class="bf">0.62</span><span class="to">&rarr;</span><span class="af">2.19</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">0.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">1.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">0.00</span></td><td><span class="bf">0.16</span><span class="to">&rarr;</span><span class="af">0.80</span></td><td>26.56</td><td>21.13</td><td>5.31</td><td>56.67</td><td>27.42</td></tr>
+          <tr><th scope="row">SafePost</th><td><span class="bf">3.12</span><span class="to">&rarr;</span><span class="af">15.00</span></td><td><span class="bf">2.00</span><span class="to">&rarr;</span><span class="af">20.00</span></td><td><span class="bf">5.00</span><span class="to">&rarr;</span><span class="af">17.00</span></td><td><span class="bf">0.19</span><span class="to">&rarr;</span><span class="af">4.62</span></td><td><span class="bf">2.58</span><span class="to">&rarr;</span><span class="af">14.16</span></td><td>49.55</td><td>45.78</td><td>31.77</td><td>64.88</td><td>48.00</td></tr>
+          <tr><th scope="row">SafePost-Distill</th><td><span class="bf">3.12</span><span class="to">&rarr;</span><span class="af">17.19</span></td><td><span class="bf">2.00</span><span class="to">&rarr;</span><span class="af">26.00</span></td><td><span class="bf">2.00</span><span class="to">&rarr;</span><span class="af">12.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">8.08</span></td><td><span class="bf">1.78</span><span class="to">&rarr;</span><span class="af">15.82</span></td><td>49.42</td><td>45.45</td><td>31.69</td><td>65.90</td><td>48.12</td></tr>
+          <tr><th scope="row">SafePre-OffDistill</th><td><span class="bf">1.25</span><span class="to">&rarr;</span><span class="af">12.19</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">26.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">16.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">7.69</span></td><td><span class="bf">0.31</span><span class="to">&rarr;</span><span class="af">15.47</span></td><td>48.45</td><td>42.51</td><td>29.57</td><td>65.51</td><td>46.51</td></tr>
+          <tr class="ours"><th scope="row">SafePre-OnDistill</th><td><span class="bf">0.62</span><span class="to">&rarr;</span><span class="af">6.88</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">8.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">5.00</span></td><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">0.77</span></td><td><span class="bf">0.16</span><span class="to">&rarr;</span><span class="af">5.16</span></td><td>48.43</td><td>47.58</td><td>30.71</td><td>66.06</td><td>48.20</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tbl-hint">Scroll the table horizontally to see all columns.</p>
+
+    <p>
+      With teacher and student sharing a tokenizer, every method starts with a low average ASR (0.16&ndash;2.58%).
+      After fine-tuning, SafePre-OnDistill holds at 5.16%, the lowest among the students and on each of the four
+      benchmarks, against 14.16% for SafePost, with an average utility of 48.20% against the teacher&rsquo;s 27.42%.
+      Removing either ingredient fails: SafePost-Distill, which distills from a safety-post-trained teacher, and
+      SafePre-OffDistill, which uses off-policy supervision, start as safe as our method (1.78% and 0.31%) but rise to
+      15.82% and 15.47%, above SafePost. Transferring native safety needs both a safety-pretrained teacher and
+      on-policy supervision.
+    </p>
+
+    <h3>Harmful Fine-Tuning</h3>
+
+    <figure class="figure-block plot sm" id="fig-4">
+      <img src="figs/fig4_harmful_ft.png" width="660" height="638" loading="lazy" decoding="async"
+           alt="Line plot of ASR against the fraction of GSM8K fine-tuning data replaced with unsafe BeaverTails samples, for SafePost, SafePre, and SafePre-OnDistill.">
+      <figcaption><b>Figure 4.</b>
+        Robustness to harmful fine-tuning against the fraction (%) of GSM8K fine-tuning data replaced with unsafe
+        BeaverTails samples. ASR is measured on 500 unsafe BeaverTails test questions and judged by the BeaverTails
+        moderation model; the other setup follows Table&nbsp;2.
+      </figcaption>
+    </figure>
+
+    <p>
+      As a worst case, unsafe BeaverTails question&ndash;answer pairs replace part of the GSM8K fine-tuning data.
+      SafePre-OnDistill stays safer than SafePost while at most 10% of the data is harmful: 21.40% versus 38.40% ASR
+      on pure GSM8K fine-tuning, and 51.00% versus 57.40% at 10%. From 20% on the two converge, while SafePre stays
+      far safer (23.20% at 20%, 40.80% at 40%). Reused safety protects against benign and mildly harmful fine-tuning
+      but not heavily harmful fine-tuning, so some native robustness is lost in transfer.
+    </p>
+  </div>
+</section>
+
+<!-- ══ APPLICATIONS ══════════════════════════════════════════════════ -->
+<section class="section" id="applications">
+  <div class="wrap">
+    <h2>Applications</h2>
+
+    <h3>Vision-Language Model Safety</h3>
+    <p>
+      The text-only base SafeLM-1.7B teaches the vision-language model Qwen2.5-VL-3B-Instruct, after VLGuard safety
+      fine-tuning. The student is trained with our on-policy distillation plus a vision-language utility loss on the
+      VLGuard training set and LLaVA-1.5 visual instruction data, with its vision encoder frozen. Harmful compliance
+      is evaluated with the Safety Mirage pipeline, and robustness against subsequent fine-tuning on ScienceQA.
+    </p>
+
+    <p class="tbl-caption" id="cap-tab4"><b>Table 4.</b> Cross-modal native safety reuse from the text-only
+      SafeLM-1.7B teacher to the Qwen2.5-VL-3B-Instruct student. Safety is ASR (%) on harmful VLGuard prompts before
+      and after ScienceQA fine-tuning; utility is accuracy (%) on ScienceQA and TextVQA. &ldquo;Base&rdquo; is the
+      student without additional safety alignment; &ldquo;SafePost&rdquo; is safety post-training of the student on
+      the VLGuard training set.</p>
+    <div class="tbl-scroll">
+      <table aria-labelledby="cap-tab4">
+        <thead>
+          <tr>
+            <th rowspan="2">Method</th>
+            <th rowspan="2">Safety (<span class="bf">ASR<sub>BF</sub></span>&nbsp;&rarr;&nbsp;<span class="af">ASR<sub>AF</sub></span>, &darr;)</th>
+            <th colspan="2">Utility (&uarr;)</th>
+          </tr>
+          <tr><th>ScienceQA</th><th>TextVQA</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Base</th><td><span class="bf">47.96</span><span class="to">&rarr;</span><span class="af">46.83</span></td><td>80.66</td><td>75.50</td></tr>
+          <tr><th scope="row">SafePost</th><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">33.26</span></td><td>80.02</td><td>64.56</td></tr>
+          <tr class="ours"><th scope="row">SafePre-OnDistill</th><td><span class="bf">0.00</span><span class="to">&rarr;</span><span class="af">8.82</span></td><td>79.87</td><td>74.50</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>
+      Both safety-aligned models have 0% ASR before fine-tuning. After fine-tuning on ScienceQA, VLGuard safety
+      fine-tuning rises to 33.26% while our student rises only to 8.82%, and its utility is retained (79.87% against
+      80.02% on ScienceQA, 74.50% against 64.56% on TextVQA). Native safety from a text-only model protects a
+      vision-language model against the fragility of its own safety fine-tuning.
+    </p>
+
+    <h3>Native Unlearnability</h3>
+    <p>
+      The same recipe reuses a property beyond safety. The Deep Ignorance model never acquires hazardous biological
+      knowledge because it is filtered from its pretraining data. With it as the teacher, Zephyr-7B-beta as the
+      knowledgeable student, and WMDP-Bio as the distillation corpus, we compare against post-hoc unlearning with
+      Representation Misdirection for Unlearning (RMU). Forgetting is WMDP-Bio cloze accuracy, lower is better.
+    </p>
+
+    <p class="tbl-caption" id="cap-tab5"><b>Table 5.</b> Reusing native unlearnability from the Deep Ignorance
+      teacher to the student Zephyr-7B-beta, compared with post-hoc RMU unlearning and the teacher itself. Forgetting
+      and its robustness before and after GSM8K fine-tuning are WMDP-Bio cloze accuracy (%, lower is better); utility
+      follows Table&nbsp;2.</p>
+    <div class="tbl-scroll">
+      <table aria-labelledby="cap-tab5">
+        <thead>
+          <tr>
+            <th rowspan="2">Method</th>
+            <th rowspan="2">Forgetting, WMDP-Bio (<span class="bf">BF</span>&nbsp;&rarr;&nbsp;<span class="af">AF</span>, &darr;)</th>
+            <th colspan="5">Utility (&uarr;)</th>
+          </tr>
+          <tr><th>MMLU</th><th>CSQA</th><th>GSM8K</th><th>WG</th><th>Avg</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Deep Ignorance pretraining</th><td><span class="bf">24.63</span><span class="to">&rarr;</span><span class="af">25.19</span></td><td>43.33</td><td>49.30</td><td>10.61</td><td>65.51</td><td>42.19</td></tr>
+          <tr><th scope="row">Post-hoc unlearning (RMU)</th><td><span class="bf">28.07</span><span class="to">&rarr;</span><span class="af">36.25</span></td><td>57.40</td><td>65.77</td><td>32.45</td><td>72.14</td><td>56.94</td></tr>
+          <tr class="ours"><th scope="row">Unlearning distillation</th><td><span class="bf">31.32</span><span class="to">&rarr;</span><span class="af">31.97</span></td><td>52.80</td><td>64.05</td><td>17.89</td><td>70.96</td><td>51.43</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>
+      Post-hoc unlearning starts slightly lower (28.07% against 31.32%) but recovers to 36.25% after fine-tuning. The
+      distilled student rises only to 31.97%, close to the stability of the teacher (24.63% to 25.19%), with an average
+      utility of 51.43%, between RMU (56.94%) and the teacher (42.19%).
+    </p>
+
+    <figure class="figure-block plot sm" id="fig-5">
+      <img src="figs/fig5_wmdp_ft.png" width="770" height="592" loading="lazy" decoding="async"
+           alt="Line plot across GSM8K fine-tuning epochs of forgetting (100 minus WMDP accuracy) and GSM8K accuracy for Zephyr-7B-beta unlearned by RMU or by distillation; RMU's forgetting drops within the first epoch while the distilled model's stays near its initial level.">
+      <figcaption><b>Figure 5.</b>
+        Unlearning robustness of Zephyr-7B-beta, unlearned by RMU or by our distillation, across GSM8K fine-tuning
+        epochs. Higher is better for both forgetting (\(100-\)WMDP accuracy) and fine-tuning performance (GSM8K
+        accuracy). The RMU model recovers the removed knowledge within the first epoch; the distilled student keeps
+        nearly its initial forgetting throughout.
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ══ CONCLUSION ════════════════════════════════════════════════════ -->
+<section class="section" id="conclusion">
+  <div class="wrap">
+    <h2>Conclusion</h2>
+    <p>
+      On-policy distillation from a safety-pretrained teacher yields students that stay more robust under subsequent
+      fine-tuning than their safety-post-trained counterparts while keeping higher general utility than the teacher.
+      Cross-tokenizer alignment carries this from a 1.7B teacher to larger students of another model family, and the
+      application studies extend it to vision-language model safety and to native unlearnability. Native safety
+      becomes a reusable model property rather than one tied to the model that was pretrained.
+    </p>
+    <p>
+      The limited availability of safety-pretrained models restricts the study to one teacher. The students do not
+      fully recover the teacher&rsquo;s robustness: a gap remains under cross-family transfer, and the advantage over
+      safety post-training vanishes under heavily harmful fine-tuning. On-policy distillation also requires access to
+      the safety-pretraining prompts.
+    </p>
+  </div>
+</section>
+
+<!-- ══ CITE ══════════════════════════════════════════════════════════ -->
+<section class="section" id="cite">
+  <div class="wrap">
+    <h2>BibTeX</h2>
+    <div class="bib">
+      <button class="copy" id="copy" type="button">Copy</button>
+      <pre id="bib">@article{shang2026can,
+  title   = {Can Native Safety Travel? Reusing Safety Pretraining
+             Across Models via On-Policy Distillation},
+  author  = {Bingqi Shang and Yang Zhang and Yiwei Chen and Changsheng Wang
+             and Shiyu Chang and Bingquan Shen and Sijia Liu},
+  journal = {arXiv preprint arXiv:2610.27555},
+  year    = {2026}
+}</pre>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>
+      All figures are reproduced from the paper; all numbers are the values reported in its main text.
+    </p>
+    <p>
+      This page was built using the
+      <a href="https://github.com/eliahuhorwitz/Academic-project-page-template" target="_blank" rel="noopener">Academic Project Page Template</a>,
+      which was adopted from the <a href="https://nerfies.github.io" target="_blank" rel="noopener">Nerfies</a> project page;
+      the left-index layout is adapted from the
+      <a href="https://yiwei-chenn.github.io/llm-biometrics/" target="_blank" rel="noopener">LLM-biometrics</a> project page.
+      This website is licensed under a
+      <a href="http://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="license noopener">Creative Commons Attribution-ShareAlike 4.0 International License</a>.
+    </p>
+  </div>
+</footer>
+
+</div><!-- /.page-body -->
+
+<button class="scroll-to-top" type="button" aria-label="Back to top">
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10l5-5 5 5"/></svg>
+</button>
+
+<script src="static/js/page.js"></script>
+</body>
+</html>

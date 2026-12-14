@@ -1,0 +1,83 @@
+/* ══════════════════════════════════════════════════════════════════════
+   Can Native Safety Travel? — page-specific additions.
+
+   paper.css is the shared left-TOC stylesheet, byte-identical to
+   https://bshang17.github.io/backdoor-unlearn/static/css/paper.css, so this
+   page stays consistent with the author's other project pages. Everything
+   this paper needs beyond it lives here, each rule with its source:
+
+   - Title breakout (paper-website skill §2): the 91-character title lands on
+     exactly two lines by widening ONLY the h1 box, re-centered with
+     left:50% / translateX(-50%).
+   - ASR_BF → ASR_AF colors: the paper's own table device,
+     \textcolor{teal} → \textcolor{orange} (xcolor base colors
+     teal = rgb(0,.5,.5), orange = rgb(1,.5,0)).
+   - h3 subsection heading: vendored from the skill's paper.css
+     (sa_web build), used to fold sub-parts under one generic TOC entry.
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* ── Title: two lines, h1-only breakout ─────────────────────────────── */
+.hero h1{
+  position:relative;left:50%;transform:translateX(-50%);
+  width:min(1100px,calc(100vw - var(--toc-w) - 3rem));
+}
+@media(max-width:1215px){
+  .hero h1{width:min(1100px,calc(100vw - 3rem))}
+}
+
+/* ── Subsection heading (skill paper.css, sa_web) ───────────────────── */
+.section h3{
+  font-size:1.25rem;font-weight:700;line-height:1.3;letter-spacing:-.003em;
+  color:var(--text);margin:2rem 0 .9rem;
+}
+.section h2 + h3{margin-top:.4rem}
+@media(max-width:768px){.section h3{font-size:1.15rem}}
+
+/* ── ASR before → after fine-tuning (paper: teal → orange) ─────────── */
+.bf{color:#008080}
+.af{color:#ff8000}
+td .to{color:var(--text-3);padding:0 .15em}
+
+/* Dense result tables (11 columns): tighter cells than the shared default */
+table.dense{font-size:.84rem}
+table.dense thead th,table.dense tbody td,table.dense tbody th{padding:6px 7px}
+table.dense tbody th[scope=row]{min-width:0;white-space:nowrap}
+/* Group rows name a model ("Student: Llama-3.2-3B"): keep its exact casing */
+table.dense tr.group td{text-transform:none;letter-spacing:0;font-size:.84rem}
+
+/* Tables 2 and 3 need ~950px for 11 columns: a deliberate breakout, like the
+   h1, re-centered on the content column; below that width they scroll. */
+.tbl-scroll.wide{
+  position:relative;left:50%;transform:translateX(-50%);
+  width:min(980px,calc(100vw - var(--toc-w) - 3rem));
+}
+@media(max-width:1215px){
+  .tbl-scroll.wide{width:min(980px,calc(100vw - 3rem))}
+}
+
+/* Space between a table (or its scroll hint) and the prose that follows */
+.section .tbl-scroll + p{margin-top:1.1rem}
+.section p.tbl-hint{margin:.5rem 0 1.1rem}
+
+/* Table 1: a plain definitions table, left-aligned text columns */
+table.defs tbody td{text-align:left}
+table.defs tbody td.c{text-align:center}
+
+/* ── Figure 3: shared legend above two panels ──────────────────────── */
+.fig-group{margin:0 0 1.4rem}
+.fig-legend{display:block;max-width:min(430px,100%);height:auto;margin:1.4rem auto 0}
+.fig2.tight{margin-top:.6rem}
+.fig2.tight img{max-height:230px}
+
+/* Single small plots (Figures 2, 4, 5): one step below the shared cap */
+.figure-block.plot.sm img{max-height:260px}
+
+/* Dataset names in small caps: the paper's \textsc{SafeWeb} etc. */
+.sc{font-variant:small-caps}
+
+/* The wide tables fit without scrolling once 980px is available; hide the
+   scroll hint there (TOC visible: 980 + 236 + 48 = 1264px; TOC hidden below
+   1215px: 980 + 48 = 1028px). */
+@media(min-width:1264px){.tbl-scroll.wide + p.tbl-hint{display:none}}
+@media(min-width:1028px) and (max-width:1215px){.tbl-scroll.wide + p.tbl-hint{display:none}}
+.tbl-scroll.wide{margin-bottom:1.1rem}

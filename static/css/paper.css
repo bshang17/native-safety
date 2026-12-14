@@ -1,0 +1,250 @@
+/* ══════════════════════════════════════════════════════════════════════
+   Forgetting to Forget — project page, v2 (left-TOC redesign)
+
+   Layout + component idiom adopted from Yiwei Chen's llm-biometrics page
+   (https://yiwei-chenn.github.io/llm-biometrics/) — left sticky TOC, method
+   cards, finding callouts, result-table chrome, figure system, uniform white
+   with hairline separators. Re-tokenised to OUR identity: Inter (not Noto
+   Sans) and our blue --primary (not #1a56b0), per the "layout+components only"
+   scope. Self-contained: does NOT depend on Bulma.
+
+   DELIBERATE DIVERGENCES from that page (our house rules, kept):
+   - No eyebrow / kicker above headings (short section titles echo the TOC).
+   - Neutral-grey "ours" table tint (--bg-accent), never blue — the paper's
+     only in-table emphasis is \rowcolor{gray!20}.
+   - No appendix-derived interactive lookup; main-text results only.
+   - Highwire citation_* tags + one alt per <img> (that page ships neither).
+   ══════════════════════════════════════════════════════════════════════ */
+
+:root{
+  --primary:#2563eb;
+  --primary-hover:#1d4ed8;
+  --text:#1e293b;
+  --text-2:#64748b;
+  --text-3:#94a3b8;
+  --border:#e6e8ee;
+  --border-strong:#d5d9e2;
+  --bg:#ffffff;
+  --bg-accent:#f1f5f9;
+  --bg-soft:#f8fafc;
+  --sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  --mono:'SFMono-Regular',Menlo,Consolas,monospace;
+  --toc-w:236px;
+  --content:820px;
+}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;font-family:var(--sans);font-size:16px;line-height:1.6;
+  color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased;
+}
+a{color:var(--primary);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* ── Left table of contents ─────────────────────────────────────────── */
+.side-toc{
+  position:fixed;top:0;left:0;width:var(--toc-w);height:100vh;overflow-y:auto;
+  padding:30px 20px 30px 28px;border-right:1px solid var(--border);
+  background:var(--bg);z-index:30;
+}
+.side-toc-home{
+  display:block;font-weight:700;font-size:.9rem;color:var(--text);
+  margin-bottom:1.6rem;line-height:1.35;
+}
+.side-toc-home:hover{color:var(--primary);text-decoration:none}
+.side-toc-heading{
+  font-size:.7rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--text-3);margin-bottom:.75rem;
+}
+.side-toc ul{list-style:none;margin:0;padding:0;border-left:2px solid var(--border)}
+.side-toc li a{
+  display:block;padding:6px 0 6px 15px;margin-left:-2px;
+  border-left:2px solid transparent;font-size:.875rem;line-height:1.35;
+  color:var(--text-2);transition:color .15s,border-color .15s;
+}
+.side-toc li a:hover{color:var(--primary);text-decoration:none}
+.side-toc li a.is-active{color:var(--primary);font-weight:600;border-left-color:var(--primary)}
+
+.page-body{margin-left:var(--toc-w)}
+@media(max-width:1215px){
+  .side-toc{display:none}
+  .page-body{margin-left:0}
+}
+
+/* ── Section shell ──────────────────────────────────────────────────── */
+.wrap{max-width:var(--content);margin:0 auto;padding:0 1.6rem}
+.section{padding:2.4rem 0}
+.section + .section{border-top:1px solid var(--border)}
+.section p{margin:0 0 .85em}
+.section p:last-child{margin-bottom:0}
+
+/* ── Hero ───────────────────────────────────────────────────────────── */
+.hero{padding:3rem 0 2.2rem;text-align:center}
+.venue{
+  display:inline-block;margin-bottom:1rem;padding:4px 14px;border-radius:999px;
+  background:#e8f0fe;color:var(--primary);font-size:.78rem;font-weight:600;
+  letter-spacing:.06em;text-transform:uppercase;
+}
+.hero h1{
+  font-size:2.15rem;line-height:1.22;font-weight:800;letter-spacing:-.02em;
+  margin:0 auto 1.1rem;max-width:none;color:var(--text);
+}
+.hero h1 em{font-style:normal;color:var(--primary)}
+.authors{font-size:1.1rem;font-weight:500;line-height:1.7;margin:0 0 .4rem;color:var(--text)}
+.authors sup{font-weight:400;color:var(--text-2)}
+.affil{font-size:.95rem;font-weight:400;line-height:1.6;color:var(--text-2);margin:0 0 1.3rem}
+.affil sup{color:var(--text-3)}
+.tldr{
+  max-width:60ch;margin:1.3rem auto 0;padding:14px 20px;text-align:left;
+  border-left:4px solid var(--primary);background:var(--bg-soft);
+  border-radius:0 6px 6px 0;font-size:1rem;line-height:1.6;color:var(--text);
+}
+
+/* ── Buttons ────────────────────────────────────────────────────────── */
+.btns{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:1.4rem}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;padding:8px 18px;border-radius:999px;
+  background:var(--text);color:#fff;font-size:.94rem;font-weight:600;
+  border:1px solid var(--text);transition:background .15s,border-color .15s;
+}
+.btn:hover{background:var(--primary);border-color:var(--primary);color:#fff;text-decoration:none}
+.btn svg{width:15px;height:15px}
+.btn.ghost{background:#fff;color:var(--text);border-color:var(--border-strong)}
+.btn.ghost:hover{background:var(--primary);color:#fff;border-color:var(--primary)}
+
+/* ── Section titles (short; no eyebrow — the TOC is the outline) ─────── */
+.section h2{
+  font-size:1.6rem;line-height:1.24;font-weight:700;letter-spacing:-.01em;
+  color:var(--text);margin:0 0 1rem;
+}
+
+/* ── Prose ──────────────────────────────────────────────────────────── */
+.section p,.abstract{font-size:1.02rem;line-height:1.62}
+.abstract{color:var(--text)}
+em{font-style:italic}
+.eq i{font-style:italic}
+b,strong{font-weight:700}
+code{font-family:var(--mono);font-size:.9em;background:var(--bg-accent);
+     padding:.1em .35em;border-radius:4px}
+
+/* Numbered goal lists (our 01/02/03 device) */
+ul.goals{list-style:none;margin:1.1rem 0;padding:0}
+ul.goals li{display:flex;gap:14px;margin:0 0 .75rem;align-items:flex-start}
+ul.goals .n{
+  flex:0 0 auto;font-variant-numeric:tabular-nums;font-weight:700;font-size:.85rem;
+  color:var(--primary);background:var(--bg-accent);border-radius:6px;
+  padding:2px 8px;line-height:1.5;margin-top:1px;
+}
+ul.goals li div{line-height:1.55}
+
+/* ── At-a-glance method cards (Yiwei .method-card idiom) ─────────────── */
+.method-grid{display:flex;gap:24px;flex-wrap:wrap;margin:1.4rem 0 .4rem}
+.method-card{flex:1 1 260px;min-width:0;border-top:2px solid var(--border-strong);padding:15px 0 0}
+.method-card h4{font-size:1rem;font-weight:600;margin:0 0 .5rem;color:var(--text)}
+.method-card .metric{font-size:1.9rem;font-weight:800;color:var(--primary);line-height:1.05;margin:0;letter-spacing:-.02em}
+.method-card .metric-label{font-size:.84rem;line-height:1.45;color:var(--text-2);margin:.3rem 0 0}
+.method-card > p:last-child{margin:.85rem 0 0;font-size:.95rem;line-height:1.55}
+
+/* ── Finding / insight callouts ─────────────────────────────────────── */
+.insight,.finding{
+  border-left:4px solid var(--primary);background:var(--bg-soft);
+  border-radius:0 6px 6px 0;padding:14px 18px;margin:1.4rem 0;
+}
+.insight-n,.finding-label{
+  display:block;font-weight:700;color:var(--primary);font-size:.92rem;margin:0 0 4px;
+}
+.insight p:last-child,.finding p:last-child{margin:0;line-height:1.55}
+
+/* ── Figures ────────────────────────────────────────────────────────── */
+figure{margin:1.4rem auto}
+.figure-block{margin:1.4rem auto;text-align:center;max-width:560px}
+.figure-block img{max-width:100%;width:auto;height:auto;display:block;margin:0 auto;border-radius:6px}
+.figure-block.teaser{max-width:100%}
+.figure-block.teaser img{max-width:min(760px,100%)}
+.figure-block.plot{max-width:440px}
+.figure-block.plot img{max-width:100%;max-height:300px}
+
+/* two/three-panel rows */
+.fig2{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap;max-width:100%;margin:1.4rem 0 0}
+.fig2 figure{flex:1 1 300px;min-width:0;margin:0}
+/* cap panel HEIGHT (not width) so near-square panels (Fig 3/4 attention maps,
+   1:1) shrink while wide panels (Fig 2, 2:1) are unaffected; width/height auto
+   keeps both max constraints aspect-ratio-preserving, so no distortion. */
+.fig2 img{max-width:100%;max-height:250px;width:auto;height:auto;display:block;margin:0 auto;border-radius:6px}
+.fig2 figcaption{font-size:.82rem;color:var(--text-2);text-align:center;margin-top:.5rem}
+
+figcaption,p.fig-caption{
+  font-size:.9rem;line-height:1.5;color:var(--text-2);text-align:left;
+  margin:.85rem auto 0;max-width:100%;
+}
+figcaption b,p.fig-caption b{color:var(--text);font-weight:700}
+
+/* ── Tables ─────────────────────────────────────────────────────────── */
+p.tbl-caption{font-size:.9rem;line-height:1.5;color:var(--text-2);margin:1.4rem 0 .6rem}
+p.tbl-caption b{color:var(--text);font-weight:700}
+.tbl-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:.2rem 0}
+.tbl-scroll::-webkit-scrollbar{height:6px}
+.tbl-scroll::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:3px}
+table{width:100%;border-collapse:collapse;font-size:.9rem;white-space:nowrap}
+thead th{
+  font-weight:600;color:var(--text-2);padding:8px 12px;text-align:center;
+  border-bottom:2px solid var(--border-strong);
+}
+tbody td,tbody th{padding:7px 12px;text-align:center;border-bottom:1px solid var(--border)}
+tbody th[scope=row]{text-align:left;font-weight:500;white-space:normal;min-width:150px}
+tbody th.indent{padding-left:24px;font-weight:400}
+tr.group td{
+  text-align:left;font-weight:700;font-size:.82rem;letter-spacing:.03em;
+  text-transform:uppercase;color:var(--text-2);background:var(--bg-soft);
+  border-top:2px solid var(--border-strong);
+}
+tbody tr.ours{background:var(--bg-accent)}   /* neutral grey, NOT blue */
+tbody tr.ours th[scope=row]{font-weight:600}
+p.tbl-hint{font-size:.82rem;color:var(--text-3);margin:.5rem 0 0}
+
+/* ── Equations (MathJax renders; this styles the display wrapper) ───── */
+.eq{margin:1.2rem 0;overflow-x:auto;text-align:center}
+mjx-container[display='true']{overflow-x:auto;overflow-y:hidden;padding:2px 0;margin:1.1rem 0!important}
+
+/* ── BibTeX ─────────────────────────────────────────────────────────── */
+.bib{position:relative;margin-top:.4rem}
+.bib pre{
+  background:var(--bg-soft);border:1px solid var(--border);border-radius:8px;
+  padding:18px 20px;overflow-x:auto;font-family:var(--mono);font-size:.85rem;
+  line-height:1.55;text-align:left;color:var(--text);margin:0;
+}
+.copy{
+  position:absolute;top:12px;right:12px;padding:5px 12px;border-radius:6px;
+  border:1px solid var(--border-strong);background:#fff;color:var(--text-2);
+  font-family:var(--sans);font-size:.8rem;font-weight:600;cursor:pointer;
+}
+.copy:hover{color:var(--primary);border-color:var(--primary)}
+.copy.done{color:#16a34a;border-color:#16a34a}
+
+/* ── Footer ─────────────────────────────────────────────────────────── */
+footer{border-top:1px solid var(--border);padding:2rem 0;margin-top:1rem}
+footer .wrap{max-width:var(--content)}
+footer p{font-size:.88rem;line-height:1.6;color:var(--text-2);margin:0 0 .6rem}
+footer p:last-child{margin-bottom:0}
+
+/* ── Scroll-to-top ──────────────────────────────────────────────────── */
+.scroll-to-top{
+  position:fixed;bottom:24px;right:24px;width:42px;height:42px;border-radius:50%;
+  border:1px solid var(--border-strong);background:#fff;color:var(--text-2);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  opacity:0;pointer-events:none;transition:opacity .2s;box-shadow:0 2px 8px rgba(15,23,42,.08);
+}
+.scroll-to-top.visible{opacity:1;pointer-events:auto}
+.scroll-to-top:hover{color:var(--primary);border-color:var(--primary)}
+.scroll-to-top svg{width:16px;height:16px}
+
+/* ── Mobile ─────────────────────────────────────────────────────────── */
+@media(max-width:768px){
+  .hero h1{font-size:1.6rem}
+  .section h2{font-size:1.35rem}
+  .fig2{gap:0}
+  .fig2 figure{flex:1 1 100%;max-width:360px;margin:0 auto 1.2rem}
+  .method-grid{gap:0}
+  .method-card{flex:1 1 100%;margin-bottom:1rem}
+}
